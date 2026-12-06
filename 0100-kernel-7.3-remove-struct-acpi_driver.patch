@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Devin <devin@localhost>
+Date: Sun, 06 Dec 2026 14:00:00 +0100
+Subject: [PATCH] kernel 7.3: remove struct acpi_driver usage
+
+struct acpi_driver, acpi_bus_register_driver() and
+acpi_bus_unregister_driver() were removed by upstream commit
+541b293ab186 ("ACPI: bus: Eliminate struct acpi_driver").
+The replacement interface (struct platform_driver) is GPL-only,
+so guard the registration path out on >= 7.3 and stub
+nv_acpi_init()/nv_acpi_uninit(). This only affects laptop
+hotkey/display-switch handling, not core driver function.
+Adapted from rpmfusion nvidia-390xx-kmod-0109 (Nicolas Vieville).
+
+---
+ nvidia/nv-acpi.c | 27 +++++++++++++++++++++++++++
+ 1 file changed, 27 insertions(+)
+
+--- a/nvidia/nv-acpi.c
++++ b/nvidia/nv-acpi.c
+@@ -15,6 +15,7 @@
+ #include "nv-reg.h"
+ 
+ #include <linux/acpi.h>
++#include <linux/version.h>
+ 
+ #if defined(NV_LINUX_ACPI_EVENTS_SUPPORTED)
+ static NV_STATUS   nv_acpi_extract_integer (const union acpi_object *, void *, NvU32, NvU32 *);
+@@ -22,6 +23,8 @@
+ static NV_STATUS   nv_acpi_extract_package (const union acpi_object *, void *, NvU32, NvU32 *);
+ static NV_STATUS   nv_acpi_extract_object  (const union acpi_object *, void *, NvU32, NvU32 *);
+ 
++/* Rel. to commit "ACPI: bus: Eliminate struct acpi_driver" (Rafael J. Wysocki, 1 Jul 2026) */
++#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0)
+ static int         nv_acpi_add             (struct acpi_device *);
+ 
+ #if !defined(NV_ACPI_DEVICE_OPS_REMOVE_ARGUMENT_COUNT)
+@@ -31,6 +34,7 @@
+ #else
+ static int         nv_acpi_remove(struct acpi_device *device);
+ #endif
++#endif
+ 
+ static void        nv_acpi_event           (acpi_handle, u32, void *);
+ static void        nv_acpi_powersource_hotplug_event(acpi_handle, u32, void *);
+@@ -39,6 +43,8 @@
+ 
+ static NV_STATUS   nv_acpi_wmmx_method     (NvU32, NvU8 *, NvU16 *);
+ 
++/* Rel. to commit "ACPI: bus: Eliminate struct acpi_driver" (Rafael J. Wysocki, 1 Jul 2026) */
++#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0)
+ static const struct acpi_device_id nv_video_device_ids[] = {
+     {
+         .id          = ACPI_VIDEO_HID,
+@@ -51,6 +57,7 @@
+ };
+ 
+ static struct acpi_driver *nv_acpi_driver;
++#endif
+ static acpi_handle nvif_handle = NULL;
+ static acpi_handle nvif_parent_gpu_handle  = NULL;
+ static acpi_handle wmmx_handle = NULL;
+@@ -76,6 +83,8 @@
+ #define ACPI_VIDEO_CLASS    "video"
+ #endif
+ 
++/* Rel. to commit "ACPI: bus: Eliminate struct acpi_driver" (Rafael J. Wysocki, 1 Jul 2026) */
++#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0)
+ static const struct acpi_driver nv_acpi_driver_template = {
+     .name = "NVIDIA ACPI Video Driver",
+     .class = ACPI_VIDEO_CLASS,
+@@ -85,6 +94,7 @@
+         .remove = nv_acpi_remove,
+     },
+ };
++#endif
+ 
+ static int nv_acpi_get_device_handle(nv_state_t *nv, acpi_handle *dev_handle)
+ {
+@@ -146,6 +156,8 @@
+     unregister_acpi_notifier(&nvl->acpi_nb);
+ }
+ 
++/* Rel. to commit "ACPI: bus: Eliminate struct acpi_driver" (Rafael J. Wysocki, 1 Jul 2026) */
++#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0)
+ int nv_acpi_init(void)
+ {
+     /*
+@@ -223,7 +235,25 @@
+ 
+     return 0;
+ }
++#else
++/*
++ * struct acpi_driver and acpi_bus_register_driver() were removed, and the
++ * replacement (struct platform_driver, platform_driver_register()) is
++ * GPL-only, so this cannot be used here. This only impacts laptop
++ * hotkey/display-switch handling, not any critical driver function.
++ */
++int nv_acpi_init(void)
++{
++    return 0;
++}
++
++int nv_acpi_uninit(void)
++{
++    return 0;
++}
++#endif
+ 
++#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0)
+ static int nv_acpi_add(struct acpi_device *device)
+ {
+     /*
+@@ -400,6 +430,7 @@
+     return status;
+ #endif
+ }
++#endif /* LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0) */
+ 
+ /*
+  * The ACPI specification defines IDs for various ACPI video
